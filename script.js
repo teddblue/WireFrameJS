@@ -70,37 +70,75 @@ function VectorSub(a, b) {
 		]
 	)
 }
+function Magnitude(v, x){
+	return([v[0]*x, v[1]*x, v[2]*x]);
+}
+
+function VectorRotX(v, d){
+	/*
+	Rotate vector v on x axis by angle d
+	*/
+	var c = Math.cos(d);
+	var s = Math.sin(d);
+	return(Transform(
+		[
+			1, 0, 0,
+			0, c, -s,
+			0, s, c
+		],
+		v
+	))
+}
+function VectorRotY(v, d){
+	/*
+	Rotate vector v on y axis by angle d
+	*/
+	var c = Math.cos(d);
+	var s = Math.sin(d);
+	return(Transform(
+		[
+			c, 0, s,
+			0, 1, 0,
+			-s, 0, c
+		],
+		v
+	))
+}
+function VectorRotZ(v, d){
+	/*
+	Rotate vector v on z axis by angle d
+	*/
+	var c = Math.cos(d);
+	var s = Math.sin(d);
+	return(Transform(
+		[
+			c,-s, 0,
+			s, c, 0,
+			0, 0, 1
+		],
+		v
+	))
+}
 function VectorRot(a, b) {
-	var sx = Math.sin(b[0])
-	var cx = Math.cos(b[0])
-	var sy = Math.sin(b[1])
-	var cy = Math.cos(b[1])
-	var sz = Math.sin(b[2])
-	var cz = Math.cos(b[2])
-	var T = [
-		(cx*cy), (cx*sy*sz - sx*cz), (cx*sy*cz + sx*sz),
-		(sx*cy), (sx*sy*sz + cx*cz), (sx*sy*cz - cx*sz),
-		(-1*sy), (cy*sz), (cy*cz)
-	]
-	return (
-		Transform(
-			T,
-			a
-		)
-	)
+	a = VectorRotX(a, b[0])
+	a = VectorRotY(a, b[1])
+	a = VectorRotZ(a, b[2])
+	
+	return (a)
 }
 
 // Drawing
 function VectorCast(v) {
-	var scale = 100/v[2];
-	v = Transform([scale,0,0,0,scale,0,0,0,0],v);
-	v = VectorAdd(v,[240,180,0]);
+	const f = winWidth
+	const s = f/v[2]; //scale factor
+	v = Transform([s,0,0,0,s,0,0,0,0],v);
+	v = VectorAdd(v, [winWidth/2,winHeight/2,0])
 	return v;
 }
 function VectorDraw(v) {
-	v = VectorCast(v)
-
-	var size = 3;
+	v = VectorRot(VectorSub(v, Cam.pos), VectorSub([0,0,0], Cam.rot));
+	v = VectorCast(v);
+	var size = 4;
 	pen.fillStyle = "green";
 	//console.log(v)
 	pen.fillRect(
@@ -110,9 +148,21 @@ function VectorDraw(v) {
 		size
 	);
 }
-
-
-
+function EdgeDraw(a, b){
+	/*
+		Draw an Edge between 2 3d vectors
+	*/
+	a = VectorRot(VectorSub(a, Cam.pos), VectorSub([0,0,0], Cam.rot));
+	a = VectorCast(a);
+	b = VectorRot(VectorSub(b, Cam.pos), VectorSub([0,0,0], Cam.rot));
+	b = VectorCast(b);
+	var size = 2;
+	pen.strokeStyle = "lime";
+	pen.beginPath();
+	pen.moveTo(a[0], a[1]);
+	pen.lineTo(b[0], b[1]);
+	pen.stroke();
+}
 
 // Control
 var Cam = {
@@ -141,26 +191,35 @@ canvas.addEventListener("click", async () => {
 	await canvas.requestPointerLock();
 });
 function checkControls(DTime) {
-	var yRot = (Keys["ArrowLeft"] > 0) - (Keys["ArrowRight"] > 0);
-	var xRot = (Keys["ArrowDown"] > 0) - (Keys["ArrowUp"] > 0);
-	var zRot = (Keys["u"]>0) - (Keys["o"]>0);
+	var turn = [
+		(Keys["ArrowDown"] > 0) - (Keys["ArrowUp"] > 0),
+		(Keys["ArrowLeft"] > 0) - (Keys["ArrowRight"] > 0),
+		0 //(Keys["u"]>0) - (Keys["o"]>0)
+	];
 	if (document.pointerLockElement == canvas) {
-		yRot = Mouse.x / -20
-		xRot = Mouse.y / 20
-		zRot = 0
+		turn = [
+			Mouse.y / 20,
+			Mouse.x / -20,
+			0
+		];
 	}
-	Cam.rot[1] -= yRot * Cam.turn * DTime / 1000;
-	Cam.rot[0] -= xRot * Cam.turn * DTime / 1000;
-	Cam.rot[2] -= zRot * Cam.turn * DTime / 1000;
-	if (Cam.rot[0] > pi / 2) { Cam.rot[0] = pi / 2 };
-	if (Cam.rot[0] < pi / -2) { Cam.rot[0] = pi / -2 };
 
-	var xMove = (Keys["a"] > 0) - (Keys["d"] > 0);
-	var yMove = (Keys["e"] > 0) - (Keys["q"] > 0);
-	var zMove = (Keys["s"] > 0) - (Keys["w"] > 0);
-	Cam.pos[0] -= xMove * Cam.move * DTime / 1000;;
-	Cam.pos[1] -= yMove * Cam.move * DTime / 1000;;
-	Cam.pos[2] -= zMove * Cam.move * DTime / 1000;;
+	//TODO: fix vertical camera rotation (2d vector to 3d)
+	//turn = VectorRotY(turn, VectorSub([0,0,0],Cam.rot)[1]);
+	
+	//Cam.rot[0] -= turn[0] * Cam.turn * DTime / 1000;
+	Cam.rot[1] -= turn[1] * Cam.turn * DTime / 1000;
+	//Cam.rot[2] -= turn[2] * Cam.turn * DTime / 1000;
+
+	var move = [
+		(Keys["a"] > 0) - (Keys["d"] > 0),
+		(Keys["e"] > 0) - (Keys["q"] > 0),
+		(Keys["s"] > 0) - (Keys["w"] > 0)
+	];
+	move = VectorRotY(move, Cam.rot[1]);
+	Cam.pos[0] -= move[0] * Cam.move * DTime / 1000;;
+	Cam.pos[1] -= move[1] * Cam.move * DTime / 1000;;
+	Cam.pos[2] -= move[2] * Cam.move * DTime / 1000;;
 
 	Mouse.x = 0
 	Mouse.y = 0
@@ -216,17 +275,47 @@ function runCommand() {
 	
 }
 
+var Scene = [
+	{
+		v:[
+			[0, -1, 1],
+			[1, 1, 0],
+			[-1, 1, 0],
+			[-1, 1, 2],
+			[1, 1, 2]
+		],
+		p:[
+			[0, 1, 2],
+			[0, 2, 3],
+			[0, 3, 4],
+			[0, 4, 1]
+		]
+	}
+]
 // Gameloop
 function drawVerts(verts){
-	for(let i=0; i<VertList.length; i++){
-		const v = VectorRot(VectorSub(VertList[i], Cam.pos), Cam.rot);
+	for(let i=0; i<verts.length; i++){
+		const v = verts[i];//VectorRot(VectorSub(VertList[i], Cam.pos), VectorSub([0,0,0], Cam.rot));
 		VectorDraw(v);
+	}
+}
+function drawEdges(verts, polys){
+	for(let i=0; i<polys.length; i++){
+		const p = polys[i];//VectorRot(VectorSub(VertList[i], Cam.pos), VectorSub([0,0,0], Cam.rot));
+		const l = p.length;
+		for(let j=0; j<p.length; j++){
+			EdgeDraw(verts[p[j]], verts[p[(j+1)%l]]);
+		}
 	}
 }
 function drawScene(cam, verts, polys){
 	pen.fillStyle = "black"
 	pen.fillRect(0, 0, winWidth, winHeight)
-	drawVerts(verts);
+	for(let i=0; i<Scene.length; i++){
+		drawVerts(Scene[i].v);
+		drawEdges(Scene[i].v, Scene[i].p)
+	}
+	//drawVerts(verts);
 	//drawPolys();
 }
 function MainLoop(timestamp) {
